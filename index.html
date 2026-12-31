@@ -57,6 +57,7 @@
   }
   @media (max-width:860px){
     .layout{grid-template-columns:1fr;}
+    .plane-panel{order:2;}
   }
 
   .panel{
@@ -150,6 +151,8 @@
     font-weight:600;
   }
   button.primary:hover{filter:brightness(1.06);}
+  button.action:disabled{opacity:.45;cursor:default;filter:none;}
+  button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;}
 
   .feedback{
     margin-top:14px;
@@ -162,6 +165,8 @@
   .feedback.show{display:block;}
   .feedback.correct{background:rgba(110,231,183,0.08);border:1px solid rgba(110,231,183,0.35);color:var(--correct);}
   .feedback.wrong{background:rgba(248,113,113,0.08);border:1px solid rgba(248,113,113,0.35);color:var(--wrong);}
+
+  .feedback.warn{background:rgba(242,182,92,0.08);border:1px solid rgba(242,182,92,0.35);color:var(--imag);}
 
   .solution{
     margin-top:14px;
@@ -220,7 +225,7 @@
         <button class="action" id="nextBtn">โจทย์ถัดไป</button>
       </div>
 
-      <div class="feedback" id="feedback"></div>
+      <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
 
       <button class="link-toggle" id="solutionToggle">แสดงวิธีทำทีละขั้น</button>
       <div class="solution" id="solutionBox"></div>
@@ -228,7 +233,9 @@
 
   </div>
 
-  <footer class="foot">ตรวจคำตอบด้วยความคลาดเคลื่อนไม่เกิน ±0.02 · ปัดทศนิยม 2 ตำแหน่ง</footer>
+  <footer class="foot">ตรวจคำตอบด้วยความคลาดเคลื่อนไม่เกิน ±0.02 · ปัดทศนิยม 2 ตำแหน่ง<br>
+    <button class="link-toggle" id="resetBtn">ล้างคะแนน</button>
+  </footer>
 </div>
 
 <script>
@@ -269,8 +276,12 @@ class ComplexNumber{
   }
 
   toString(dp=2){
-    const re = this.re.toFixed(dp), im = Math.abs(this.im).toFixed(dp);
-    const sign = this.im < 0 ? '-' : '+';
+    // ค่าที่ปัดแล้วเป็นศูนย์ให้แสดงเป็น 0 เสมอ (ไม่ให้ขึ้น -0.00)
+    const zero = 0.5 * Math.pow(10, -dp);
+    const reVal = Math.abs(this.re) < zero ? 0 : this.re;
+    const imVal = Math.abs(this.im) < zero ? 0 : this.im;
+    const re = reVal.toFixed(dp), im = Math.abs(imVal).toFixed(dp);
+    const sign = imVal < 0 ? '-' : '+';
     return `${re} ${sign} ${im}i`;
   }
 }
@@ -339,7 +350,8 @@ const ProblemGenerator = {
     const sum = 2*p;
     const product = p*p + q*q;
     const bTerm = -sum; // x^2 + bTerm x + product = 0, since sum of roots = -b
-    const eqStr = `x² ${bTerm>=0?'+':'-'} ${Math.abs(bTerm)}x + ${product} = 0`;
+    const xTerm = bTerm === 0 ? '' : ` ${bTerm>0?'+':'-'} ${Math.abs(bTerm)}x`;
+    const eqStr = `x²${xTerm} + ${product} = 0`;
     return {
       type:'equation',
       title:'สมการเชิงซ้อน',
@@ -349,7 +361,7 @@ const ProblemGenerator = {
       checkMode:'pair',
       solutionSteps: [
         `ใช้สูตร x = [-b ± √(b²-4ac)] / 2a โดย a=1, b=${bTerm}, c=${product}`,
-        `b² - 4ac = ${bTerm}² - 4(${product}) = ${fmt(bTerm*bTerm - 4*product)} (ติดลบ ⇒ คำตอบเป็นจำนวนเชิงซ้อน)`,
+        `b² - 4ac = (${bTerm})² - 4(${product}) = ${fmt(bTerm*bTerm - 4*product)} (ติดลบ ⇒ คำตอบเป็นจำนวนเชิงซ้อน)`,
         `√(${fmt(bTerm*bTerm-4*product)}) = ${fmt(Math.sqrt(4*product-bTerm*bTerm))}i`,
         `x = [${-bTerm} ± ${fmt(Math.sqrt(4*product-bTerm*bTerm))}i] / 2`,
         `x₁ = ${root1.toString()}, x₂ = ${root2.toString()}`
@@ -365,8 +377,26 @@ const TYPE_LABELS = {
 };
 
 /* ---------- App State ---------- */
+const STORAGE_KEY = 'complexlab-stats';
+
+function loadStats(){
+  try{
+    const d = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    const num = v => Number.isFinite(v) && v >= 0 ? v : 0;
+    return {score:num(d.score), streak:num(d.streak), total:num(d.total)};
+  }catch(e){ return {score:0, streak:0, total:0}; }
+}
+function saveStats(){
+  try{
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({score:state.score, streak:state.streak, total:state.total}));
+  }catch(e){ /* เบราว์เซอร์ปิดการบันทึกไว้ ใช้งานต่อได้แต่คะแนนไม่ถูกจำ */ }
+}
+
 let state = {
-  score:0, streak:0, total:0,
+  ...loadStats(),
+  attempted:false,       // ข้อนี้เคยกดตรวจแล้วหรือยัง
+  solved:false,          // ข้อนี้ตอบถูกแล้วหรือยัง
+  solutionViewed:false,  // เปิดดูวิธีทำก่อนตอบถูกหรือไม่
   activeTypes: new Set(['root','demoivre','equation']),
   current: null
 };
@@ -382,6 +412,8 @@ const solutionToggle = document.getElementById('solutionToggle');
 const scoreVal = document.getElementById('scoreVal');
 const streakVal = document.getElementById('streakVal');
 const totalVal = document.getElementById('totalVal');
+const checkBtn = document.getElementById('checkBtn');
+const nextBtn = document.getElementById('nextBtn');
 const canvas = document.getElementById('plane');
 const ctx = canvas.getContext('2d');
 
@@ -391,26 +423,34 @@ function buildTypeRow(){
     const b = document.createElement('button');
     b.className = 'type-btn' + (state.activeTypes.has(t) ? ' active' : '');
     b.textContent = TYPE_LABELS[t];
+    b.setAttribute('aria-pressed', state.activeTypes.has(t));
     b.onclick = () => {
       if(state.activeTypes.has(t) && state.activeTypes.size===1) return; // keep at least one
       state.activeTypes.has(t) ? state.activeTypes.delete(t) : state.activeTypes.add(t);
       buildTypeRow();
+      if(!state.activeTypes.has(state.current.type)) newProblem();
     };
     typeRow.appendChild(b);
   });
 }
 
+const SHOW_LABEL = 'แสดงวิธีทำทีละขั้น (ดูก่อนตอบ ข้อนี้จะไม่ได้คะแนน)';
+
 function newProblem(){
   const pool = [...state.activeTypes];
   const type = pick(pool);
   state.current = ProblemGenerator[type]();
+  state.attempted = false;
+  state.solved = false;
+  state.solutionViewed = false;
+  checkBtn.disabled = false;
   problemHead.textContent = state.current.title;
   problemBody.innerHTML = state.current.body;
   buildAnswerInputs();
   feedback.className = 'feedback';
   feedback.textContent = '';
   solutionBox.className = 'solution';
-  solutionToggle.textContent = 'แสดงวิธีทำทีละขั้น';
+  solutionToggle.textContent = SHOW_LABEL;
   drawPlane();
 }
 
@@ -427,6 +467,7 @@ function buildAnswerInputs(){
     reInput.type = 'number'; reInput.step = 'any';
     reInput.className = 'num-input'; reInput.id = `re${i}`;
     reInput.placeholder = 'a';
+    reInput.setAttribute('aria-label', `${label.textContent} ส่วนจริง`);
     const plus = document.createElement('span');
     plus.textContent = '+';
     plus.style.color = 'var(--muted)';
@@ -434,6 +475,7 @@ function buildAnswerInputs(){
     imInput.type = 'number'; imInput.step = 'any';
     imInput.className = 'num-input'; imInput.id = `im${i}`;
     imInput.placeholder = 'b';
+    imInput.setAttribute('aria-label', `${label.textContent} ส่วนจินตภาพ`);
     const suffix = document.createElement('span');
     suffix.className = 'imag-suffix'; suffix.textContent = 'i';
     row.append(label, reInput, plus, imInput, suffix);
@@ -448,38 +490,55 @@ function readInput(i){
   return new ComplexNumber(re, im);
 }
 
-function checkAnswer(){
-  const c = state.current;
-  let correct = false;
+function showFeedback(kind, text){
+  feedback.className = `feedback ${kind} show`;
+  feedback.textContent = text;
+}
 
-  if(c.checkMode === 'single'){
-    const ans = readInput(0);
-    if(ans) correct = c.answers.some(a => a.closeTo(ans));
-  } else if(c.checkMode === 'oneOfMany'){
-    const ans = readInput(0);
-    if(ans) correct = c.answers.some(a => a.closeTo(ans));
-  } else if(c.checkMode === 'pair'){
-    const a0 = readInput(0), a1 = readInput(1);
-    if(a0 && a1){
-      const [r0,r1] = c.answers;
-      correct = (a0.closeTo(r0) && a1.closeTo(r1)) || (a0.closeTo(r1) && a1.closeTo(r0));
-    }
+function checkAnswer(){
+  if(state.solved) return; // ตอบถูกแล้ว ไม่ให้กดเก็บคะแนนซ้ำ
+  const c = state.current;
+  const inputs = c.checkMode === 'pair' ? [readInput(0), readInput(1)] : [readInput(0)];
+
+  const missing = inputs.indexOf(null);
+  if(missing !== -1){
+    showFeedback('warn', 'กรอกคำตอบให้ครบทุกช่องก่อนนะ ถ้าส่วนไหนไม่มีค่าให้ใส่ 0');
+    const re = document.getElementById(`re${missing}`), im = document.getElementById(`im${missing}`);
+    (re.value === '' ? re : im).focus();
+    return;
   }
 
-  state.total++;
+  let correct;
+  if(c.checkMode === 'pair'){
+    const [a0,a1] = inputs, [r0,r1] = c.answers;
+    correct = (a0.closeTo(r0) && a1.closeTo(r1)) || (a0.closeTo(r1) && a1.closeTo(r0));
+  } else {
+    correct = c.answers.some(a => a.closeTo(inputs[0]));
+  }
+
+  if(!state.attempted){ state.attempted = true; state.total++; } // นับข้อละครั้งเดียว
+
   if(correct){
-    state.score += 10;
-    state.streak++;
-    feedback.className = 'feedback correct show';
-    feedback.textContent = 'ถูกต้อง! ' + (c.answers.length>1
-      ? `คำตอบที่เป็นไปได้: ${c.answers.map(a=>a.toString()).join(', ')}`
-      : `คำตอบคือ ${c.answers[0].toString()}`);
+    state.solved = true;
+    checkBtn.disabled = true;
+    const answerText = c.answers.length>1
+      ? `คำตอบทั้งหมด: ${c.answers.map(a=>a.toString()).join(', ')}`
+      : `คำตอบคือ ${c.answers[0].toString()}`;
+    if(state.solutionViewed){
+      showFeedback('correct', `ถูกต้อง แต่ข้อนี้ดูวิธีทำก่อนตอบ จึงไม่ได้คะแนน ${answerText}`);
+    } else {
+      state.score += 10;
+      state.streak++;
+      showFeedback('correct', `ถูกต้อง! ได้ 10 คะแนน ${answerText}`);
+    }
+    if(!solutionBox.classList.contains('show')) solutionToggle.textContent = 'แสดงวิธีทำทีละขั้น';
+    nextBtn.focus({preventScroll:true});
   } else {
     state.streak = 0;
-    feedback.className = 'feedback wrong show';
-    feedback.textContent = 'ยังไม่ถูก ลองตรวจการคำนวณอีกครั้ง หรือกด "แสดงวิธีทำทีละขั้น" เพื่อดูเฉลย';
+    showFeedback('wrong', 'ยังไม่ถูก แก้คำตอบแล้วลองใหม่ได้เลย');
   }
   updateStats();
+  saveStats();
   drawPlane();
 }
 
@@ -493,17 +552,28 @@ solutionToggle.onclick = () => {
   const showing = solutionBox.classList.contains('show');
   if(showing){
     solutionBox.classList.remove('show');
-    solutionToggle.textContent = 'แสดงวิธีทำทีละขั้น';
+    solutionToggle.textContent = state.solved || state.solutionViewed ? 'แสดงวิธีทำทีละขั้น' : SHOW_LABEL;
   } else {
     const c = state.current;
+    if(!state.solved) state.solutionViewed = true;
     solutionBox.innerHTML = `<h3>วิธีทำ</h3><ol>${c.solutionSteps.map(s=>`<li>${s}</li>`).join('')}</ol>`;
     solutionBox.classList.add('show');
     solutionToggle.textContent = 'ซ่อนวิธีทำ';
+    drawPlane();
   }
 };
 
-document.getElementById('checkBtn').onclick = checkAnswer;
-document.getElementById('nextBtn').onclick = newProblem;
+checkBtn.onclick = checkAnswer;
+nextBtn.onclick = () => { newProblem(); document.getElementById('re0').focus({preventScroll:true}); };
+answerArea.addEventListener('keydown', e => {
+  if(e.key === 'Enter' && !e.repeat){ e.preventDefault(); checkAnswer(); }
+});
+document.getElementById('resetBtn').onclick = () => {
+  if(!confirm('ล้างคะแนนและสถิติทั้งหมดใช่ไหม')) return;
+  state.score = state.streak = state.total = 0;
+  updateStats();
+  saveStats();
+};
 
 /* ---------- Argand plane drawing ---------- */
 function drawPlane(){
@@ -559,8 +629,8 @@ function drawPlane(){
 
   if(c.given) plot(c.given, getComputedStyle(document.documentElement).getPropertyValue('--real').trim(), 'z');
 
-  // only reveal correct answer points after a check has been attempted with feedback shown
-  if(feedback.classList.contains('show')){
+  // เฉลยบนกราฟเมื่อตอบถูกแล้ว หรือเปิดดูวิธีทำแล้วเท่านั้น
+  if(state.solved || state.solutionViewed){
     c.answers.forEach((a,i) => plot(a, getComputedStyle(document.documentElement).getPropertyValue('--correct').trim(), c.answers.length>1?`w${i+1}`:''));
   }
 }
