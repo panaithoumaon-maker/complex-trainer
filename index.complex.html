@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ComplexLab — ฝึกจำนวนเชิงซ้อน</title>
+<meta name="description" content="โปรแกรมฝึกทำโจทย์จำนวนเชิงซ้อนระดับสูง ได้แก่ รากที่ n ทฤษฎีบทเดอมัวร์ และสมการเชิงซ้อน พร้อมกราฟ Argand และวิธีทำทีละขั้น">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0F1420;
+    --panel:#161D2E;
+    --panel-2:#1B2438;
+    --line:#2A3550;
+    --text:#E8ECF3;
+    --muted:#8B95AC;
+    --real:#4FD1C5;
+    --imag:#F2B65C;
+    --correct:#6EE7B7;
+    --wrong:#F87171;
+    --focus:#7DA8FF;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'JetBrains Mono', monospace;
+    min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3,.serif{font-family:'Fraunces', serif;}
+  a{color:inherit;}
+
+  .app{max-width:1120px;margin:0 auto;padding:28px 20px 60px;}
+
+  header.top{
+    display:flex;justify-content:space-between;align-items:baseline;
+    border-bottom:1px solid var(--line);
+    padding-bottom:18px;margin-bottom:26px;
+    flex-wrap:wrap;gap:10px;
+  }
+  header.top h1{
+    font-size:28px;font-weight:600;margin:0;letter-spacing:0.2px;
+  }
+  header.top h1 .im{color:var(--imag);}
+  header.top .stats{
+    display:flex;gap:22px;font-size:14px;color:var(--muted);
+  }
+  header.top .stats b{color:var(--text);font-weight:600;}
+
+  .layout{
+    display:grid;
+    grid-template-columns:1.05fr 1fr;
+    gap:22px;
+  }
+  @media (max-width:860px){
+    .layout{grid-template-columns:1fr;}
+  }
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:20px;
+  }
+
+  .plane-panel canvas{
+    width:100%;
+    display:block;
+    border-radius:2px;
+  }
+  .plane-legend{
+    display:flex;gap:18px;margin-top:12px;font-size:12.5px;color:var(--muted);
+  }
+  .plane-legend span{display:inline-flex;align-items:center;gap:6px;}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;}
+
+  .type-row{
+    display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap;
+  }
+  .type-btn{
+    background:transparent;
+    border:1px solid var(--line);
+    color:var(--muted);
+    font-family:'JetBrains Mono',monospace;
+    font-size:12.5px;
+    padding:7px 12px;
+    border-radius:3px;
+    cursor:pointer;
+    transition:border-color .15s, color .15s;
+  }
+  .type-btn:hover{color:var(--text);border-color:#3A4568;}
+  .type-btn.active{
+    color:var(--bg);
+    background:var(--real);
+    border-color:var(--real);
+  }
+
+  .problem-head{
+    font-size:13px;color:var(--muted);margin-bottom:6px;
+  }
+  .problem-body{
+    font-size:19px;line-height:1.6;
+    font-family:'Fraunces', serif;
+    margin-bottom:20px;
+  }
+  .problem-body .expr{
+    font-family:'JetBrains Mono',monospace;
+    color:var(--real);
+    font-size:18px;
+  }
+
+  .answer-block{margin-bottom:16px;}
+  .answer-row{
+    display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;
+  }
+  .answer-row label{font-size:12.5px;color:var(--muted);min-width:64px;}
+  .num-input{
+    width:88px;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    color:var(--text);
+    font-family:'JetBrains Mono',monospace;
+    font-size:14px;
+    padding:8px 9px;
+    border-radius:3px;
+  }
+  .num-input:focus{outline:none;border-color:var(--focus);}
+  .imag-suffix{color:var(--imag);font-size:14px;}
+
+  .btn-row{display:flex;gap:10px;margin-top:6px;flex-wrap:wrap;}
+  button.action{
+    font-family:'JetBrains Mono',monospace;
+    font-size:13px;
+    padding:9px 16px;
+    border-radius:3px;
+    border:1px solid var(--line);
+    background:var(--panel-2);
+    color:var(--text);
+    cursor:pointer;
+    transition:border-color .15s, background .15s;
+  }
+  button.action:hover{border-color:#3A4568;}
+  button.primary{
+    background:var(--real);
+    color:#0B1118;
+    border-color:var(--real);
+    font-weight:600;
+  }
+  button.primary:hover{filter:brightness(1.06);}
+
+  .feedback{
+    margin-top:14px;
+    padding:12px 14px;
+    border-radius:3px;
+    font-size:13.5px;
+    line-height:1.55;
+    display:none;
+  }
+  .feedback.show{display:block;}
+  .feedback.correct{background:rgba(110,231,183,0.08);border:1px solid rgba(110,231,183,0.35);color:var(--correct);}
+  .feedback.wrong{background:rgba(248,113,113,0.08);border:1px solid rgba(248,113,113,0.35);color:var(--wrong);}
+
+  .solution{
+    margin-top:14px;
+    border-top:1px dashed var(--line);
+    padding-top:14px;
+    display:none;
+  }
+  .solution.show{display:block;}
+  .solution h3{font-size:14px;margin:0 0 8px;color:var(--text);}
+  .solution ol{margin:0;padding-left:20px;font-size:13px;line-height:1.9;color:var(--muted);}
+  .solution ol li b{color:var(--text);font-weight:600;}
+  .link-toggle{
+    background:none;border:none;color:var(--muted);
+    font-family:'JetBrains Mono',monospace;font-size:12.5px;
+    text-decoration:underline;cursor:pointer;padding:0;margin-top:12px;
+  }
+  .link-toggle:hover{color:var(--text);}
+
+  footer.foot{
+    margin-top:30px;text-align:center;color:var(--muted);font-size:12px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <h1>Complex<span class="im">Lab</span></h1>
+    <div class="stats">
+      <div>คะแนน <b id="scoreVal">0</b></div>
+      <div>ทำถูกต่อเนื่อง <b id="streakVal">0</b></div>
+      <div>ทำไปแล้ว <b id="totalVal">0</b> ข้อ</div>
+    </div>
+  </header>
+
+  <div class="layout">
+
+    <div class="panel plane-panel">
+      <canvas id="plane" width="520" height="520"></canvas>
+      <div class="plane-legend">
+        <span><i class="dot" style="background:var(--real)"></i> โจทย์ที่กำหนด</span>
+        <span><i class="dot" style="background:var(--correct)"></i> เฉลย</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="type-row" id="typeRow"></div>
+
+      <div class="problem-head" id="problemHead">โจทย์</div>
+      <div class="problem-body" id="problemBody">กำลังสร้างโจทย์...</div>
+
+      <div id="answerArea"></div>
+
+      <div class="btn-row">
+        <button class="action primary" id="checkBtn">ตรวจคำตอบ</button>
+        <button class="action" id="nextBtn">โจทย์ถัดไป</button>
+      </div>
+
+      <div class="feedback" id="feedback"></div>
+
+      <button class="link-toggle" id="solutionToggle">แสดงวิธีทำทีละขั้น</button>
+      <div class="solution" id="solutionBox"></div>
+    </div>
+
+  </div>
+
+  <footer class="foot">ตรวจคำตอบด้วยความคลาดเคลื่อนไม่เกิน ±0.02 · ปัดทศนิยม 2 ตำแหน่ง</footer>
+</div>
+
+<script>
+/* ---------- ComplexNumber ---------- */
+class ComplexNumber{
+  constructor(re, im){ this.re = re; this.im = im; }
+  add(o){ return new ComplexNumber(this.re+o.re, this.im+o.im); }
+  sub(o){ return new ComplexNumber(this.re-o.re, this.im-o.im); }
+  mul(o){ return new ComplexNumber(this.re*o.re - this.im*o.im, this.re*o.im + this.im*o.re); }
+  conjugate(){ return new ComplexNumber(this.re, -this.im); }
+  modulus(){ return Math.sqrt(this.re*this.re + this.im*this.im); }
+  argument(){ return Math.atan2(this.im, this.re); } // radians, (-pi, pi]
+
+  static fromPolar(r, theta){
+    return new ComplexNumber(r*Math.cos(theta), r*Math.sin(theta));
+  }
+
+  // De Moivre: (r cis theta)^n
+  power(n){
+    const r = this.modulus(), th = this.argument();
+    return ComplexNumber.fromPolar(Math.pow(r, n), th*n);
+  }
+
+  // all n-th roots of this complex number
+  nthRoots(n){
+    const r = this.modulus(), th = this.argument();
+    const rootR = Math.pow(r, 1/n);
+    const roots = [];
+    for(let k=0;k<n;k++){
+      const angle = (th + 2*Math.PI*k) / n;
+      roots.push(ComplexNumber.fromPolar(rootR, angle));
+    }
+    return roots;
+  }
+
+  closeTo(o, tol=0.02){
+    return Math.abs(this.re-o.re) <= tol && Math.abs(this.im-o.im) <= tol;
+  }
+
+  toString(dp=2){
+    const re = this.re.toFixed(dp), im = Math.abs(this.im).toFixed(dp);
+    const sign = this.im < 0 ? '-' : '+';
+    return `${re} ${sign} ${im}i`;
+  }
+}
+
+/* ---------- helpers ---------- */
+const NICE_ANGLES = [0, 30, 45, 60, 90, 120, 135, 150, 180, -30, -45, -60, -90, -120, -135, -150];
+const rand = (a,b) => Math.floor(Math.random()*(b-a+1))+a;
+const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+const deg2rad = d => d * Math.PI/180;
+const fmt = n => (Math.abs(n) < 0.005 ? 0 : n).toFixed(2);
+
+/* ---------- Problem Generator ---------- */
+const ProblemGenerator = {
+
+  root(){
+    const n = pick([2,3,4]);
+    const r = pick([1,2,4,8,9,16]);
+    const thetaDeg = pick(NICE_ANGLES);
+    const z = ComplexNumber.fromPolar(r, deg2rad(thetaDeg));
+    const roots = z.nthRoots(n);
+    return {
+      type:'root',
+      title:`หารากที่ ${n}`,
+      body:`จงหารากที่ ${n} ของ z = ${z.toString()} มาหนึ่งค่า (ตอบในรูป a + bi)`,
+      given: z,
+      answers: roots,
+      checkMode:'oneOfMany',
+      solutionSteps: [
+        `เขียน z ในรูปเชิงขั้ว: r = ${r}, θ = ${thetaDeg}°`,
+        `สูตรรากที่ n: z_k = r^(1/n) [cos((θ+360°k)/n) + i sin((θ+360°k)/n)], k = 0, 1, ..., ${n-1}`,
+        `r^(1/${n}) = ${fmt(Math.pow(r,1/n))}`,
+        ...roots.map((rt,k)=>`k=${k}: มุม = ${fmt((thetaDeg+360*k)/n)}° → z_${k} = ${rt.toString()}`)
+      ]
+    };
+  },
+
+  demoivre(){
+    const r = pick([1,2]);
+    const thetaDeg = pick(NICE_ANGLES);
+    const n = rand(2,6);
+    const z = ComplexNumber.fromPolar(r, deg2rad(thetaDeg));
+    const result = z.power(n);
+    return {
+      type:'demoivre',
+      title:'ทฤษฎีบทเดอมัวร์',
+      body:`กำหนด z มีขนาด r = ${r} และอาร์กิวเมนต์ θ = ${thetaDeg}° จงหาค่า z^${n} (ตอบในรูป a + bi)`,
+      given: z,
+      answers: [result],
+      checkMode:'single',
+      solutionSteps: [
+        `z = r(cos θ + i sin θ) = ${r}(cos ${thetaDeg}° + i sin ${thetaDeg}°)`,
+        `ทฤษฎีบทเดอมัวร์: z^n = r^n [cos(nθ) + i sin(nθ)]`,
+        `r^${n} = ${fmt(Math.pow(r,n))}`,
+        `nθ = ${n} × ${thetaDeg}° = ${fmt(n*thetaDeg)}°`,
+        `z^${n} = ${result.toString()}`
+      ]
+    };
+  },
+
+  equation(){
+    const p = rand(-4,4);
+    let q = rand(1,5);
+    if(Math.random()<0.5) q = -q;
+    const root1 = new ComplexNumber(p, q);
+    const root2 = new ComplexNumber(p, -q);
+    const sum = 2*p;
+    const product = p*p + q*q;
+    const bTerm = -sum; // x^2 + bTerm x + product = 0, since sum of roots = -b
+    const eqStr = `x² ${bTerm>=0?'+':'-'} ${Math.abs(bTerm)}x + ${product} = 0`;
+    return {
+      type:'equation',
+      title:'สมการเชิงซ้อน',
+      body:`จงหาคำตอบทั้งสองของสมการ ${eqStr} (ตอบในรูป a + bi ไม่ต้องเรียงลำดับ)`,
+      given: null,
+      answers: [root1, root2],
+      checkMode:'pair',
+      solutionSteps: [
+        `ใช้สูตร x = [-b ± √(b²-4ac)] / 2a โดย a=1, b=${bTerm}, c=${product}`,
+        `b² - 4ac = ${bTerm}² - 4(${product}) = ${fmt(bTerm*bTerm - 4*product)} (ติดลบ ⇒ คำตอบเป็นจำนวนเชิงซ้อน)`,
+        `√(${fmt(bTerm*bTerm-4*product)}) = ${fmt(Math.sqrt(4*product-bTerm*bTerm))}i`,
+        `x = [${-bTerm} ± ${fmt(Math.sqrt(4*product-bTerm*bTerm))}i] / 2`,
+        `x₁ = ${root1.toString()}, x₂ = ${root2.toString()}`
+      ]
+    };
+  }
+};
+
+const TYPE_LABELS = {
+  root:'รากที่ n',
+  demoivre:'เดอมัวร์',
+  equation:'สมการ'
+};
+
+/* ---------- App State ---------- */
+let state = {
+  score:0, streak:0, total:0,
+  activeTypes: new Set(['root','demoivre','equation']),
+  current: null
+};
+
+/* ---------- UI ---------- */
+const typeRow = document.getElementById('typeRow');
+const problemHead = document.getElementById('problemHead');
+const problemBody = document.getElementById('problemBody');
+const answerArea = document.getElementById('answerArea');
+const feedback = document.getElementById('feedback');
+const solutionBox = document.getElementById('solutionBox');
+const solutionToggle = document.getElementById('solutionToggle');
+const scoreVal = document.getElementById('scoreVal');
+const streakVal = document.getElementById('streakVal');
+const totalVal = document.getElementById('totalVal');
+const canvas = document.getElementById('plane');
+const ctx = canvas.getContext('2d');
+
+function buildTypeRow(){
+  typeRow.innerHTML = '';
+  Object.keys(TYPE_LABELS).forEach(t=>{
+    const b = document.createElement('button');
+    b.className = 'type-btn' + (state.activeTypes.has(t) ? ' active' : '');
+    b.textContent = TYPE_LABELS[t];
+    b.onclick = () => {
+      if(state.activeTypes.has(t) && state.activeTypes.size===1) return; // keep at least one
+      state.activeTypes.has(t) ? state.activeTypes.delete(t) : state.activeTypes.add(t);
+      buildTypeRow();
+    };
+    typeRow.appendChild(b);
+  });
+}
+
+function newProblem(){
+  const pool = [...state.activeTypes];
+  const type = pick(pool);
+  state.current = ProblemGenerator[type]();
+  problemHead.textContent = state.current.title;
+  problemBody.innerHTML = state.current.body;
+  buildAnswerInputs();
+  feedback.className = 'feedback';
+  feedback.textContent = '';
+  solutionBox.className = 'solution';
+  solutionToggle.textContent = 'แสดงวิธีทำทีละขั้น';
+  drawPlane();
+}
+
+function buildAnswerInputs(){
+  const c = state.current;
+  answerArea.innerHTML = '';
+  const pairCount = c.checkMode === 'pair' ? 2 : 1;
+  for(let i=0;i<pairCount;i++){
+    const row = document.createElement('div');
+    row.className = 'answer-row';
+    const label = document.createElement('label');
+    label.textContent = pairCount===2 ? `คำตอบที่ ${i+1}` : 'คำตอบ';
+    const reInput = document.createElement('input');
+    reInput.type = 'number'; reInput.step = 'any';
+    reInput.className = 'num-input'; reInput.id = `re${i}`;
+    reInput.placeholder = 'a';
+    const plus = document.createElement('span');
+    plus.textContent = '+';
+    plus.style.color = 'var(--muted)';
+    const imInput = document.createElement('input');
+    imInput.type = 'number'; imInput.step = 'any';
+    imInput.className = 'num-input'; imInput.id = `im${i}`;
+    imInput.placeholder = 'b';
+    const suffix = document.createElement('span');
+    suffix.className = 'imag-suffix'; suffix.textContent = 'i';
+    row.append(label, reInput, plus, imInput, suffix);
+    answerArea.appendChild(row);
+  }
+}
+
+function readInput(i){
+  const re = parseFloat(document.getElementById(`re${i}`).value);
+  const im = parseFloat(document.getElementById(`im${i}`).value);
+  if(Number.isNaN(re) || Number.isNaN(im)) return null;
+  return new ComplexNumber(re, im);
+}
+
+function checkAnswer(){
+  const c = state.current;
+  let correct = false;
+
+  if(c.checkMode === 'single'){
+    const ans = readInput(0);
+    if(ans) correct = c.answers.some(a => a.closeTo(ans));
+  } else if(c.checkMode === 'oneOfMany'){
+    const ans = readInput(0);
+    if(ans) correct = c.answers.some(a => a.closeTo(ans));
+  } else if(c.checkMode === 'pair'){
+    const a0 = readInput(0), a1 = readInput(1);
+    if(a0 && a1){
+      const [r0,r1] = c.answers;
+      correct = (a0.closeTo(r0) && a1.closeTo(r1)) || (a0.closeTo(r1) && a1.closeTo(r0));
+    }
+  }
+
+  state.total++;
+  if(correct){
+    state.score += 10;
+    state.streak++;
+    feedback.className = 'feedback correct show';
+    feedback.textContent = 'ถูกต้อง! ' + (c.answers.length>1
+      ? `คำตอบที่เป็นไปได้: ${c.answers.map(a=>a.toString()).join(', ')}`
+      : `คำตอบคือ ${c.answers[0].toString()}`);
+  } else {
+    state.streak = 0;
+    feedback.className = 'feedback wrong show';
+    feedback.textContent = 'ยังไม่ถูก ลองตรวจการคำนวณอีกครั้ง หรือกด "แสดงวิธีทำทีละขั้น" เพื่อดูเฉลย';
+  }
+  updateStats();
+  drawPlane();
+}
+
+function updateStats(){
+  scoreVal.textContent = state.score;
+  streakVal.textContent = state.streak;
+  totalVal.textContent = state.total;
+}
+
+solutionToggle.onclick = () => {
+  const showing = solutionBox.classList.contains('show');
+  if(showing){
+    solutionBox.classList.remove('show');
+    solutionToggle.textContent = 'แสดงวิธีทำทีละขั้น';
+  } else {
+    const c = state.current;
+    solutionBox.innerHTML = `<h3>วิธีทำ</h3><ol>${c.solutionSteps.map(s=>`<li>${s}</li>`).join('')}</ol>`;
+    solutionBox.classList.add('show');
+    solutionToggle.textContent = 'ซ่อนวิธีทำ';
+  }
+};
+
+document.getElementById('checkBtn').onclick = checkAnswer;
+document.getElementById('nextBtn').onclick = newProblem;
+
+/* ---------- Argand plane drawing ---------- */
+function drawPlane(){
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = '#0F1420';
+  ctx.fillRect(0,0,W,H);
+
+  const c = state.current;
+  const allPoints = [];
+  if(c.given) allPoints.push(c.given);
+  allPoints.push(...c.answers);
+  let maxAbs = 3;
+  allPoints.forEach(p => { maxAbs = Math.max(maxAbs, Math.abs(p.re), Math.abs(p.im)); });
+  maxAbs = Math.ceil(maxAbs * 1.3);
+
+  const cx = W/2, cy = H/2;
+  const scale = (W/2 - 30) / maxAbs;
+
+  // grid
+  ctx.strokeStyle = '#20293F';
+  ctx.lineWidth = 1;
+  for(let g=-maxAbs; g<=maxAbs; g++){
+    const gx = cx + g*scale, gy = cy - g*scale;
+    ctx.beginPath(); ctx.moveTo(gx,0); ctx.lineTo(gx,H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,gy); ctx.lineTo(W,gy); ctx.stroke();
+  }
+
+  // axes
+  ctx.strokeStyle = '#3A4568';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0,cy); ctx.lineTo(W,cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,H); ctx.stroke();
+
+  ctx.fillStyle = '#8B95AC';
+  ctx.font = '11px JetBrains Mono';
+  ctx.fillText('Re', W-24, cy-8);
+  ctx.fillText('Im', cx+8, 14);
+
+  function plot(p, color, label){
+    const x = cx + p.re*scale, y = cy - p.im*scale;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(x,y); ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x,y,5,0,Math.PI*2); ctx.fill();
+    if(label){
+      ctx.fillStyle = color;
+      ctx.font = '11px JetBrains Mono';
+      ctx.fillText(label, x+8, y-8);
+    }
+  }
+
+  if(c.given) plot(c.given, getComputedStyle(document.documentElement).getPropertyValue('--real').trim(), 'z');
+
+  // only reveal correct answer points after a check has been attempted with feedback shown
+  if(feedback.classList.contains('show')){
+    c.answers.forEach((a,i) => plot(a, getComputedStyle(document.documentElement).getPropertyValue('--correct').trim(), c.answers.length>1?`w${i+1}`:''));
+  }
+}
+
+/* ---------- init ---------- */
+buildTypeRow();
+newProblem();
+updateStats();
+</script>
+</body>
+</html>
